@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { @apply bg-paper text-ink font-sans antialiased; font-feature-settings: "ss01"; }
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+h1 { @apply text-3xl font-extrabold md:text-4xl; }
+h2 { @apply text-xl font-bold; }
+h3 { @apply text-base font-semibold; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid #2B4DD8; outline-offset: 2px; }
+
+@layer components {
+  .sheet { @apply rounded-card border border-line bg-panel p-5; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-panel px-3.5 py-2 text-sm font-medium text-ink hover:border-ink-mute disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50; }
+  .input { @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm placeholder:text-ink-mute focus:border-brand focus:outline-none; }
+  .caption { @apply text-xs font-medium text-ink-mute; }
+  .tag { @apply inline-flex items-center rounded-md bg-paper px-2 py-0.5 text-xs text-ink-soft; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  main { padding: 0 !important; max-width: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
