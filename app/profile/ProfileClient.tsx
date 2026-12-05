@@ -33,11 +33,11 @@ export default function ProfileClient(props: {
     try {
       const r = await fetch("/api/agent", { method: "POST", body: JSON.stringify({ message: text, lang }) });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error);
+      if (!r.ok) throw new Error(j.error || String(r.status));
       setMsgs((m) => [...m, { role: "assistant", content: j.reply || "OK" }]);
       setCv(j.cv); setPct(j.completeness);
-    } catch {
-      setErr(d.error);
+    } catch (e) {
+      setErr(`${d.error} (${e instanceof Error ? e.message : ""})`);
     } finally { setBusy(false); }
   }
 
@@ -93,7 +93,7 @@ function PortfolioSettings({ d, handle: h0, isPublic: p0 }: { d: Record<string, 
   async function save() {
     const r = await fetch("/api/profile", { method: "POST", body: JSON.stringify({ handle, portfolio_public: pub }) });
     const j = await r.json();
-    setMsg(r.ok ? d.saved : j.error === "handle_taken" ? "Handle taken" : j.error === "handle_short" ? "Min 3 characters" : d.error);
+    setMsg(r.ok ? d.saved : j.error === "handle_taken" ? "Handle taken" : j.error === "handle_short" ? "Min 3 characters" : `${d.error} (${j.error || r.status})`);
   }
   return (
     <div className="sheet grid gap-3">

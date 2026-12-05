@@ -91,15 +91,17 @@ export async function POST(req: Request) {
       if (res.stop_reason !== "tool_use") break;
     }
 
-    await supabase.from("profiles").update({ cv, full_name: cv.name ?? null, headline: cv.headline ?? null, updated_at: new Date().toISOString() }).eq("id", user.id);
-    await supabase.from("chat_messages").insert([
+    const { error: e1 } = await supabase.from("profiles").upsert({ id: user.id, cv, full_name: cv.name ?? null, headline: cv.headline ?? null, updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (e1) { console.error("profile save", e1); return NextResponse.json({ error: `db: ${e1.message}` }, { status: 500 }); }
+    const { error: e2 } = await supabase.from("chat_messages").insert([
       { user_id: user.id, role: "user", content: message.slice(0, 20000) },
       { user_id: user.id, role: "assistant", content: reply || "OK" },
     ]);
+    if (e2) console.error("chat save", e2);
     return NextResponse.json({ reply, cv, completeness: completeness(cv) });
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(e);
-    return NextResponse.json({ error: "agent_failed" }, { status: 500 });
+    return NextResponse.json({ error: `agent: ${e instanceof Error ? e.message : "failed"}` }, { status: 500 });
   }
 }

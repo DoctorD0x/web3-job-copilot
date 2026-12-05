@@ -14,8 +14,8 @@ export async function POST(req: Request) {
     }
     if (typeof body.portfolio_public === "boolean") patch.portfolio_public = body.portfolio_public;
     if (body.lang === "vi" || body.lang === "en") patch.lang = body.lang;
-    const { error } = await supabase.from("profiles").update(patch).eq("id", user.id);
-    if (error) return NextResponse.json({ error: error.code === "23505" ? "handle_taken" : "save_failed" }, { status: 400 });
+    const { error } = await supabase.from("profiles").upsert({ id: user.id, ...patch }, { onConflict: "id" });
+    if (error) return NextResponse.json({ error: error.code === "23505" ? "handle_taken" : `db: ${error.message}` }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof Response) return e;
