@@ -27,6 +27,8 @@ export async function structured<T>(opts: {
     system: opts.system,
     tools: [{ name: opts.name, description: "Return the result in this exact shape.", input_schema: opts.schema as Anthropic.Tool.InputSchema }],
     tool_choice: { type: "tool", name: opts.name },
+    // Forced tool use and extended thinking don't mix; keep these calls plain.
+    thinking: { type: "disabled" },
     messages: [{ role: "user", content: opts.prompt }],
   });
   const block = res.content.find((b) => b.type === "tool_use");

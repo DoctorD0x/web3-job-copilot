@@ -73,8 +73,11 @@ export async function POST(req: Request) {
     messages.push({ role: "user", content: message.slice(0, 20000) });
 
     let reply = "";
+    // The system prompt must stay identical across the tool loop: the model's
+    // thinking blocks are bound to it. CV changes reach the model via tool results.
+    const sys = system(lang, cvToText(cv), completeness(cv));
     for (let i = 0; i < 4; i++) {
-      const res = await ai().messages.create({ model: MODEL, max_tokens: 3000, system: system(lang, cvToText(cv), completeness(cv)), tools, messages });
+      const res = await ai().messages.create({ model: MODEL, max_tokens: 4000, system: sys, tools, messages });
       const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
       if (text) reply = text;
       const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
@@ -84,7 +87,7 @@ export async function POST(req: Request) {
       for (const u of uses) {
         const fields = deepStrip((u.input as { fields?: Record<string, unknown> }).fields || {});
         const merged = CV.safeParse({ ...cv, ...fields });
-        if (merged.success) { cv = merged.data; results.push({ type: "tool_result", tool_use_id: u.id, content: `Saved. Profile is now ${completeness(cv)}% complete.` }); }
+        if (merged.success) { cv = merged.data; results.push({ type: "tool_result", tool_use_id: u.id, content: `Saved. Profile is now ${completeness(cv)}% complete.\n\nCurrent profile:\n${cvToText(cv)}` }); }
         else results.push({ type: "tool_result", tool_use_id: u.id, content: `Not saved: ${merged.error.issues[0]?.message}`, is_error: true });
       }
       messages.push({ role: "user", content: results });
