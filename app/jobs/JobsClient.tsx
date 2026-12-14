@@ -62,7 +62,7 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
   const [track, setTrack] = useState<"all" | "web3" | "traditional">("all");
   const [view, setView] = useState<"all" | "scored" | "saved" | "applied" | "hidden">("all");
   const [region, setRegion] = useState("");
-  const [forMe, setForMe] = useState(true);
+  const [forMe, setForMe] = useState(!!p0.onboarded);
   const [sums, setSums] = useState(summaries);
   const eligOf = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, eligibility(j)])), [jobs]) as Record<string, Elig>;
   const [sort, setSort] = useState<"fit" | "newest" | "best">(profile.phrases.length ? "fit" : "newest");
@@ -76,18 +76,18 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [showPrefs, setShowPrefs] = useState(false);
   const stale = !lastScan || Date.now() - new Date(lastScan).getTime() > 24 * 36e5;
-  const [loading, setLoading] = useState(stale);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!stale) return;
+    // Always ask: the server scans only when jobs are stale or a new source has no jobs yet.
     let off = false;
     (async () => {
       const r = await fetch("/api/jobs/refresh", { method: "POST" });
       const j = await r.json().catch(() => ({}));
       if (off) return;
       setLoading(false);
-      if (!r.ok) setNote({ ok: false, text: `${c.loadFail} (${j.error || r.status})` });
-      else router.refresh();
+      if (!r.ok) { if (stale) setNote({ ok: false, text: `${c.loadFail} (${j.error || r.status})` }); return; }
+      if (!j.fresh) router.refresh();
     })();
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

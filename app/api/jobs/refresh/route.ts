@@ -12,7 +12,10 @@ export const POST = route(async () => {
   await requireUser();
   const db = supabaseAdmin();
   const last = await lastScan(db);
-  if (last && Date.now() - new Date(last).getTime() < 6 * 36e5) return NextResponse.json({ fresh: true, last });
+  // Sources added in a new release have no jobs yet: scan now instead of waiting for the 6-hour window.
+  const { data: probe } = await db.from("jobs").select("id").in("source", ["himalayas", "jobicy", "remoteok", "arbeitnow"]).limit(1);
+  const missingNew = !probe?.length;
+  if (!missingNew && last && Date.now() - new Date(last).getTime() < 6 * 36e5) return NextResponse.json({ fresh: true, last });
   const { jobs, report } = await runScan(db);
   const failed = report.filter((r) => !r.ok);
   console.log("SCAN REPORT", JSON.stringify({ jobs, failed, sources: report, by: "refresh" }));
