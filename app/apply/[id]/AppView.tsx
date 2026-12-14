@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import CVView from "@/components/CVView";
 import type { CVT } from "@/lib/cv";
@@ -18,7 +19,65 @@ const C = {
 };
 const tone = { strong: "text-good", partial: "text-brand", gap: "text-warn" } as const;
 
+const W = {
+  vi: { gen: "AI đang đọc JD và viết CV riêng, thư xin việc cho bạn", genSub: "Thường mất 40 đến 90 giây. Bạn có thể rời trang, hồ sơ vẫn được viết tiếp và hiện trong mục Hồ sơ ứng tuyển.",
+    steps: ["Đọc JD", "So với CV của bạn", "Viết CV riêng và thư xin việc"], failed: "Chưa viết được hồ sơ này", retry: "Thử lại", paste: "Dán nội dung JD thay cho link",
+    errs: { link_unreadable: "Không đọc được JD từ link (trang cần đăng nhập hoặc chặn máy đọc).", bad_link: "Link không hợp lệ.", job_not_found: "Job không còn trong hệ thống.", failed: "AI gặp lỗi khi viết." } as Record<string, string> },
+  en: { gen: "The AI is reading the JD and writing your tailored CV and letter", genSub: "Usually 40 to 90 seconds. You can leave this page; it keeps going and shows up under Applications.",
+    steps: ["Reading the JD", "Comparing with your CV", "Writing your CV and cover letter"], failed: "This application could not be written", retry: "Try again", paste: "Paste the JD text instead",
+    errs: { link_unreadable: "Couldn't read the JD from the link (login wall or blocked).", bad_link: "The link isn't valid.", job_not_found: "The job is no longer in the system.", failed: "The AI hit an error." } as Record<string, string> },
+};
+
+function Pending({ lang, app }: { lang: Lang; app: App }) {
+  const w = W[lang];
+  const router = useRouter();
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (app.status !== "generating") return;
+    const s1 = setTimeout(() => setStep(1), 8000), s2 = setTimeout(() => setStep(2), 18000);
+    const poll = setInterval(() => router.refresh(), 4000);
+    return () => { clearTimeout(s1); clearTimeout(s2); clearInterval(poll); };
+  }, [app.status, router]);
+  const err = (app.analysis as unknown as { _error?: string })?._error || "failed";
+  return (
+    <div className="mx-auto grid max-w-xl gap-4 py-6">
+      <Link href="/apply" className="text-sm text-ink-soft hover:text-ink">←</Link>
+      <div className="sheet grid gap-4">
+        <div><h1 className="text-xl">{app.title !== "…" ? app.title : app.company}</h1>{app.title !== "…" && <p className="text-ink-soft">{app.company}</p>}</div>
+        {app.status === "generating" ? (
+          <>
+            <p className="font-semibold">{w.gen}</p>
+            <ol className="grid gap-2" role="status" aria-live="polite">
+              {w.steps.map((s, i) => (
+                <li key={s} className={`flex items-center gap-2.5 text-sm ${i === step ? "font-semibold text-ink" : "text-ink-mute"}`}>
+                  <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] ${i < step ? "bg-good text-white" : i === step ? "animate-spin border-2 border-brand border-t-transparent" : "border border-line"}`}>{i < step ? "✓" : ""}</span>{s}
+                </li>
+              ))}
+            </ol>
+            <p className="text-xs text-ink-mute">{w.genSub}</p>
+          </>
+        ) : (
+          <>
+            <p className="font-semibold text-bad">{w.failed}</p>
+            <p className="text-sm text-ink-soft">{w.errs[err] || w.errs.failed}</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); await fetch(`/api/apply/${app.id}`, { method: "POST" }); router.refresh(); setBusy(false); }}>{w.retry}</button>
+              {err === "link_unreadable" && <Link href="/apply" className="btn">{w.paste}</Link>}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AppView({ lang, d, app }: { lang: Lang; d: Record<string, string>; app: App }) {
+  if (app.status === "generating" || app.status === "failed") return <Pending lang={lang} app={app} />;
+  return <Ready lang={lang} d={d} app={app} />;
+}
+
+function Ready({ lang, d, app }: { lang: Lang; d: Record<string, string>; app: App }) {
   const c = C[lang];
   const [tab, setTab] = useState<"breakdown" | "cv" | "letter">("breakdown");
   const [letter, setLetter] = useState(app.cover_letter);

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { parsePrefs } from "@/lib/prefs";
 import { requireUser } from "@/lib/supabase/server";
 import { getLang, t } from "@/lib/i18n";
 import { parseCV, completeness } from "@/lib/cv";
@@ -14,7 +16,7 @@ const C = {
     doCv: (p: number) => `CV mới hoàn thiện ${p}%. Trò chuyện thêm với AI để bổ sung số liệu.`,
     doPrefs: "Chọn loại job và thị trường (ví dụ Canada) để bot quét đúng chỗ.",
     doScore: "Chấm điểm các job mới quét được.", doApply: (n: number) => `Bạn có ${n} job từ 75 điểm chưa viết hồ sơ.`,
-    doInterview: "Tạo bộ câu hỏi cho buổi phỏng vấn sắp tới.", allGood: "Mọi thứ đã sẵn sàng. Bot sẽ quét job mới vào sáng mai.",
+    doInterview: "Tạo bộ câu hỏi cho buổi phỏng vấn sắp tới.", doDrafts: (n: number) => `${n} hồ sơ đã viết xong nhưng chưa đánh dấu đã nộp.`, doNew: (n: number) => `${n} job mới được chấm điểm từ hôm qua.`, review: "Xem hồ sơ", allGood: "Mọi thứ đã sẵn sàng. Bot sẽ quét job mới vào sáng mai.",
   },
   en: {
     hi: (n?: string) => (n ? `Hi ${n.split(" ")[0]}` : "Hi there"),
@@ -23,7 +25,7 @@ const C = {
     doCv: (p: number) => `Your CV is ${p}% complete. Chat with the AI to add numbers.`,
     doPrefs: "Pick job types and markets (for example Canada) so the scanner looks in the right place.",
     doScore: "Score the jobs found since your last visit.", doApply: (n: number) => `You have ${n} jobs scoring 75+ without an application yet.`,
-    doInterview: "Create a question set for your next interview.", allGood: "You're all set. The scanner finds new jobs every morning.",
+    doInterview: "Create a question set for your next interview.", doDrafts: (n: number) => `${n} applications are written but not marked as sent.`, doNew: (n: number) => `${n} jobs were scored since yesterday.`, review: "Review", allGood: "You're all set. The scanner finds new jobs every morning.",
   },
 };
 
@@ -36,22 +38,30 @@ export default async function Dashboard() {
     supabase.from("profiles").select("cv,preferences").eq("id", user.id).single(),
     supabase.from("job_matches").select("job_id,score,status,verdict,created_at,jobs(title,company,location,category)").eq("user_id", user.id).gte("score", 0).order("score", { ascending: false }).limit(300),
     supabase.from("applications").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+    
     supabase.from("applications").select("id,company,title,interview_at").eq("user_id", user.id).gte("interview_at", new Date().toISOString()).order("interview_at").limit(3),
   ]);
   const cv = parseCV(prof?.cv);
   const pct = completeness(cv);
+  // New users go through the 3-step onboarding first.
+  if (!parsePrefs(prof?.preferences).onboarded && pct < 30) redirect("/welcome");
   type M = { job_id: string; score: number; status: string; verdict: string | null; created_at: string; jobs: { title: string; company: string; location: string | null; category: string } | null };
   const ms = (matches || []) as unknown as M[];
   const strong = ms.filter((m) => m.score >= 75 && m.status !== "hidden");
   const strongNew = strong.filter((m) => m.status === "new");
   const top = ms.filter((m) => m.created_at >= weekAgo && ["new", "saved"].includes(m.status)).slice(0, 5);
   const hasPrefs = prof?.preferences && Object.keys(prof.preferences as object).length > 0;
+  const { count: drafts } = await supabase.from("applications").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("status", "draft");
+  const dayAgo = new Date(Date.now() - 864e5).toISOString();
+  const fresh = ms.filter((m) => m.created_at >= dayAgo && m.status === "new").length;
 
   const steps: { text: string; href: string; cta: string }[] = [];
   if (pct < 80) steps.push({ text: c.doCv(pct), href: "/profile", cta: t(lang, "navProfile") });
   if (!hasPrefs) steps.push({ text: c.doPrefs, href: "/jobs", cta: t(lang, "navJobs") });
   if (pct >= 30 && ms.length === 0) steps.push({ text: c.doScore, href: "/jobs", cta: t(lang, "scanNow") });
+  if (fresh) steps.push({ text: c.doNew(fresh), href: "/jobs", cta: t(lang, "navJobs") });
   if (strongNew.length) steps.push({ text: c.doApply(strongNew.length), href: "/jobs", cta: t(lang, "writeCv") });
+  if (drafts) steps.push({ text: c.doDrafts(drafts), href: "/apply", cta: c.review });
   if (upcoming?.length) steps.push({ text: c.doInterview, href: "/interview", cta: t(lang, "navInterview") });
 
   const stats = [

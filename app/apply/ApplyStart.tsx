@@ -19,6 +19,7 @@ const C = {
       bad_link: "Link chưa đúng. Link phải bắt đầu bằng https://",
       job_not_found: "Job này không còn trong hệ thống. Mở trang job, copy link và dán vào đây.",
       timeout: "Máy chủ xử lý quá lâu. Bấm Thử lại.",
+      limit: "Bạn đã dùng hết lượt viết hồ sơ miễn phí của tháng này.",
     } as Record<string, string>,
   },
   en: {
@@ -28,7 +29,7 @@ const C = {
     jd: "Job description", jdHint: "Copy the whole JD from the job page and paste it here.",
     company: "Company", role: "Role", optional: "(optional, the AI fills it in)",
     go: "Write CV and letter", working: "Working...",
-    steps: ["Reading the JD", "Comparing with your CV", "Writing your CV and cover letter"], wait: "Usually 40 to 90 seconds. Keep this page open.",
+    steps: ["Reading the JD", "Comparing with your CV", "Writing your CV and cover letter"], wait: "Creating the application...",
     retry: "Try again", usePaste: "Switch to pasting the JD",
     errs: {
       cv_incomplete: "Your CV needs more detail first (at least 30%). Go to CV & Portfolio.",
@@ -36,6 +37,7 @@ const C = {
       bad_link: "That link isn't valid. It must start with https://",
       job_not_found: "This job is no longer in the system. Open the job page, copy the link and paste it here.",
       timeout: "The server took too long. Click Try again.",
+      limit: "You've used this month's free applications.",
     } as Record<string, string>,
   },
 };

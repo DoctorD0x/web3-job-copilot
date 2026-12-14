@@ -2,9 +2,13 @@ import { z } from "zod";
 
 export const Prefs = z.object({
   tracks: z.array(z.enum(["web3", "traditional"])).default(["web3", "traditional"]),
-  markets: z.array(z.enum(["CA", "VN", "APAC", "REMOTE"])).default(["CA", "REMOTE"]),
+  markets: z.array(z.enum(["CA", "US", "EU", "VN", "APAC", "REMOTE"])).default(["CA", "REMOTE"]),
   workAuthCA: z.enum(["citizen_pr", "open_permit", "needs_sponsorship", "unknown"]).default("unknown"),
   keywords: z.array(z.string()).default([]),
+  /** Daily email with new good matches. */
+  alerts: z.boolean().default(true),
+  alertedAt: z.string().optional(),
+  onboarded: z.boolean().optional(),
 });
 export type PrefsT = z.infer<typeof Prefs>;
 export const parsePrefs = (v: unknown): PrefsT => { const r = Prefs.safeParse(v ?? {}); return r.success ? r.data : Prefs.parse({}); };

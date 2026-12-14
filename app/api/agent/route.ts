@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/supabase/server";
 import { CV, parseCV, cvToText, completeness } from "@/lib/cv";
 import { deepStrip } from "@/lib/writing";
 import { cvFieldsSchema } from "@/lib/cv-schema";
+import { take } from "@/lib/usage";
 
 export const maxDuration = 300;
 
@@ -39,6 +40,8 @@ export async function POST(req: Request) {
   const { supabase, user } = ctx;
   const { message, lang = "vi" } = await req.json().catch(() => ({}));
   if (!message || typeof message !== "string") return NextResponse.json({ error: "empty" }, { status: 400 });
+  const over = await take(supabase, user, "chat");
+  if (over) return NextResponse.json(over, { status: 429 });
 
   const enc = new TextEncoder();
   const stream = new ReadableStream({

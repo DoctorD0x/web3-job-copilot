@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import FitMeter from "@/components/FitMeter";
 import type { Lang } from "@/lib/i18n";
 import type { PrefsT } from "@/lib/prefs";
 import { titleFit, type RoleProfile } from "@/lib/relevance";
+import { eligibility, openTo, ELIG_LABEL, type Elig } from "@/lib/eligibility";
 
 export type JobT = { id: string; company: string; title: string; location: string | null; remote: boolean | null; url: string; salary: string | null; source: string; category: string; country: string | null; posted_at: string | null; scraped_at: string };
 export type MatchT = { job_id: string; score: number; verdict: string | null; reasons: string[] | null; gaps: string[] | null; status: string };
@@ -16,7 +17,8 @@ const C = {
     save: "Lưu", unsave: "Bỏ lưu", markApplied: "Đã nộp", unhide: "Hiện lại", hide: "Ẩn", why: "Vì sao", score1: "Chấm điểm AI", scoring1: "Đang chấm...",
     search: "Tìm theo vị trí hoặc công ty", region: "Khu vực", anyRegion: "Mọi khu vực", sort: "Sắp xếp", fit: "Hợp với bạn nhất", newest: "Mới nhất", best: "Điểm AI cao nhất", roleMatch: "Đúng vị trí bạn tìm", quick: "Tìm nhanh:", noRoles: "Thêm vị trí muốn ứng tuyển trong CV để web xếp job hợp với bạn lên đầu.", details: "Xem mô tả", close: "Đóng", loadingDesc: "Đang tải mô tả...", noDesc: "Trang này không có mô tả. Bấm Xem job để mở trang gốc.",
     settings: "Bạn đang tìm gì", tracks: "Loại job", markets: "Thị trường", auth: "Quyền làm việc tại Canada", keywords: "Từ khoá vị trí (cách nhau bằng dấu phẩy)",
-    mk: { CA: "Canada", VN: "Việt Nam", APAC: "Châu Á Thái Bình Dương", REMOTE: "Remote" },
+    mk: { CA: "Canada", US: "Mỹ", EU: "Châu Âu", VN: "Việt Nam", APAC: "Châu Á Thái Bình Dương", REMOTE: "Remote toàn cầu" },
+    forMe: "Chỉ job mình apply được", aiSum: "AI tóm tắt", autoScoring: "Đang tự chấm 16 job hợp nhất với CV của bạn (khoảng 30 giây)...",
     au: { citizen_pr: "Công dân hoặc thường trú nhân", open_permit: "Có giấy phép lao động mở", needs_sponsorship: "Cần bảo lãnh hoặc giấy phép", unknown: "Chưa rõ" },
     minScore: "Điểm tối thiểu", count: (n: number, t: number) => `${n.toLocaleString("vi-VN")} / ${t.toLocaleString("vi-VN")} job`,
     updated: (s: string) => `Cập nhật ${s}`, more: "Xem thêm", scoreBest: "AI chấm 16 job hợp nhất", scoringBest: "Đang chấm 16 job (khoảng 30 giây)...",
@@ -31,7 +33,8 @@ const C = {
     save: "Save", unsave: "Unsave", markApplied: "Applied", unhide: "Unhide", hide: "Hide", why: "Why", score1: "AI score", scoring1: "Scoring...",
     search: "Search role or company", region: "Region", anyRegion: "All regions", sort: "Sort", fit: "Best fit for you", newest: "Newest", best: "Highest AI score", roleMatch: "Matches your target role", quick: "Quick search:", noRoles: "Add target roles to your CV so the best-fit jobs come first.", details: "Description", close: "Close", loadingDesc: "Loading description...", noDesc: "No description here. Click Open job to see the original page.",
     settings: "What you're looking for", tracks: "Job type", markets: "Markets", auth: "Work authorization in Canada", keywords: "Role keywords (comma separated)",
-    mk: { CA: "Canada", VN: "Vietnam", APAC: "Asia Pacific", REMOTE: "Remote" },
+    mk: { CA: "Canada", US: "United States", EU: "Europe", VN: "Vietnam", APAC: "Asia Pacific", REMOTE: "Remote worldwide" },
+    forMe: "Only jobs I can apply to", aiSum: "AI summary", autoScoring: "Scoring the 16 jobs that best fit your CV (about 30 seconds)...",
     au: { citizen_pr: "Citizen or permanent resident", open_permit: "Open work permit", needs_sponsorship: "Needs sponsorship or a permit", unknown: "Not sure" },
     minScore: "Minimum score", count: (n: number, t: number) => `${n.toLocaleString("en")} / ${t.toLocaleString("en")} jobs`,
     updated: (s: string) => `Updated ${s}`, more: "Show more", scoreBest: "AI-score the 16 best fits", scoringBest: "Scoring 16 jobs (about 30 seconds)...",
@@ -43,29 +46,25 @@ const C = {
   },
 };
 
-const APAC = /asia|apac|hong kong|singapore|vietnam|viet nam|ho chi minh|hanoi|malaysia|thailand|philippines|indonesia|taiwan|japan|korea|dubai/i;
-function inRegion(j: JobT, r: string) {
-  const loc = j.location || "";
-  if (r === "CA") return j.country === "CA" || /canada|toronto|vancouver|montreal|calgary/i.test(loc);
-  if (r === "VN") return j.country === "VN" || /vietnam|viet nam|ho chi minh|hanoi|hà nội/i.test(loc);
-  if (r === "APAC") return ["VN", "HK", "SG"].includes(j.country || "") || APAC.test(loc);
-  if (r === "REMOTE") return !!j.remote;
-  return true;
-}
+const ELIG_ORDER: Elig[] = ["WW", "CA", "US", "EU", "VN", "APAC", "ONSITE"];
+const ELIG_TONE: Record<Elig, string> = { WW: "bg-good/10 text-good", CA: "bg-paper text-ink-soft", US: "bg-paper text-ink-soft", EU: "bg-paper text-ink-soft", VN: "bg-paper text-ink-soft", APAC: "bg-paper text-ink-soft", ONSITE: "bg-paper text-ink-mute" };
 const days = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 864e5)) : null);
 const PAGE = 40;
 
-export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, lastScan, profile, chips }: {
-  lang: Lang; d: Record<string, string>; prefs: PrefsT; cvPct: number; jobs: JobT[]; matches: MatchT[]; lastScan: string | null; profile: RoleProfile; chips: string[];
+export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, lastScan, profile, chips, summaries, initialQ = "" }: {
+  lang: Lang; d: Record<string, string>; prefs: PrefsT; cvPct: number; jobs: JobT[]; matches: MatchT[]; lastScan: string | null; profile: RoleProfile; chips: string[]; summaries: Record<string, string>; initialQ?: string;
 }) {
   const c = C[lang];
   const router = useRouter();
   const [m, setM] = useState<Record<string, MatchT>>(() => Object.fromEntries(matches.map((x) => [x.job_id, x])));
   useEffect(() => { setM(Object.fromEntries(matches.map((x) => [x.job_id, x]))); }, [matches]);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQ);
   const [track, setTrack] = useState<"all" | "web3" | "traditional">("all");
   const [view, setView] = useState<"all" | "scored" | "saved" | "applied" | "hidden">("all");
   const [region, setRegion] = useState("");
+  const [forMe, setForMe] = useState(true);
+  const [sums, setSums] = useState(summaries);
+  const eligOf = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, eligibility(j)])), [jobs]) as Record<string, Elig>;
   const [sort, setSort] = useState<"fit" | "newest" | "best">(profile.phrases.length ? "fit" : "newest");
   const fitOf = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, titleFit(j.title, profile)])), [jobs, profile]);
   const [panel, setPanel] = useState<JobT | null>(null);
@@ -94,7 +93,17 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => setShown(PAGE), [q, track, view, region, sort, min]);
+  useEffect(() => setShown(PAGE), [q, track, view, region, sort, min, forMe]);
+  // First visit with a usable CV and nothing scored yet: score the best 16 without waiting for a click.
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || loading || cvPct < 30 || jobs.length === 0) return;
+    if (matches.some((x) => x.score >= 0)) return;
+    auto.current = true;
+    setNote({ ok: true, text: c.autoScoring });
+    scoreBest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, jobs.length]);
 
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -107,7 +116,8 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
       if (view === "saved" && st !== "saved") return false;
       if (view === "applied" && !["applied", "interview", "offer", "rejected"].includes(st)) return false;
       if (track !== "all" && j.category !== track) return false;
-      if (region && !inRegion(j, region)) return false;
+      if (region && eligOf[j.id] !== region) return false;
+      if (forMe && !openTo(eligOf[j.id], p0.markets)) return false;
       if (min > 0 && !(x && x.score >= min)) return false;
       if (words.length) { const t = `${j.title} ${j.company}`.toLowerCase(); if (!words.every((w) => t.includes(w))) return false; }
       return true;
@@ -119,14 +129,14 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
       out.sort((a, b) => key(b) - key(a));
     }
     return out;
-  }, [jobs, m, q, track, view, region, sort, min, fitOf]);
+  }, [jobs, m, q, track, view, region, sort, min, fitOf, forMe, eligOf, p0.markets]);
 
   async function scoreBest() {
     setBusy(true); setNote(null);
     const r = await fetch("/api/jobs/score", { method: "POST", body: "{}" });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
-    if (!r.ok) return setNote({ ok: false, text: j.error === "cv_incomplete" ? c.cvFirst : `${d.error} (${j.error || r.status})` });
+    if (!r.ok) return setNote({ ok: false, text: j.error === "cv_incomplete" ? c.cvFirst : j.error === "limit" ? (lang === "vi" ? "Bạn đã dùng hết lượt chấm điểm miễn phí của tháng này." : "You've used this month's free scoring.") : `${d.error} (${j.error || r.status})` });
     const res = (j.results || []) as MatchT[];
     if (res.length) {
       setM((mm) => { const n = { ...mm }; for (const x of res) n[x.job_id] = { ...x, status: mm[x.job_id]?.status || "new" }; return n; });
@@ -180,7 +190,7 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
           </label>
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto"><select className="input sm:w-auto" value={region} onChange={(e) => setRegion(e.target.value)} aria-label={c.region}>
             <option value="">{c.anyRegion}</option>
-            {(["CA", "VN", "APAC", "REMOTE"] as const).map((k) => <option key={k} value={k}>{c.mk[k]}</option>)}
+            {ELIG_ORDER.map((k) => <option key={k} value={k}>{ELIG_LABEL[lang][k]}</option>)}
           </select>
           <select className="input sm:w-auto" value={sort} onChange={(e) => setSort(e.target.value as "fit" | "newest" | "best")} aria-label={c.sort}>
             <option value="fit">{c.fit}</option><option value="newest">{c.newest}</option><option value="best">{c.best}</option>
@@ -198,6 +208,9 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Seg value={view} onChange={setView} items={[["all", c.all], ["scored", c.scoredTab], ["saved", c.saved], ["applied", c.applied], ["hidden", c.hidden]]} />
           <Seg value={track} onChange={setTrack} items={[["all", c.all], ["web3", c.web3], ["traditional", c.traditional]]} />
+          <label className="flex items-center gap-2 text-sm text-ink-soft">
+            <input type="checkbox" className="h-4 w-4 accent-[#2B4DD8]" checked={forMe} onChange={(e) => setForMe(e.target.checked)} />{c.forMe}
+          </label>
           <label className="flex items-center gap-2 text-sm text-ink-soft">
             {c.minScore}
             <input type="range" min={0} max={90} step={10} value={min} onChange={(e) => setMin(+e.target.value)} className="accent-[#2B4DD8]" />
@@ -224,11 +237,13 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
                     <button onClick={() => setPanel(j)} className="block text-left text-[16px] font-semibold leading-snug text-ink hover:text-brand">{j.title}</button>
                     <p className="mt-0.5 text-sm text-ink-soft">{j.company}{where ? ` · ${where}` : ""}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className={`tag ${ELIG_TONE[eligOf[j.id]]}`}>{ELIG_LABEL[lang][eligOf[j.id]]}</span>
                       <span className={`tag ${j.category === "web3" ? "bg-brand-wash text-brand-deep" : ""}`}>{j.category === "web3" ? c.web3 : c.traditional}</span>
                       {!has && fitOf[j.id] >= 55 && <span className="tag bg-good/10 text-good">{c.roleMatch}</span>}
                       {j.salary && <span className="tag">{j.salary}</span>}
                       <span className="text-ink-mute">{j.source}{age != null ? ` · ${c.ago(age)}` : ""}</span>
                     </div>
+                    {sums[j.id] && <p className="mt-2 line-clamp-2 text-sm text-ink-soft"><span aria-hidden className="mr-1 text-brand">✦</span>{sums[j.id]}</p>}
                   </div>
                   <div className="shrink-0">
                     {has ? (
@@ -267,16 +282,18 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
         </ul>
       )}
       {list.length > shown && <button className="btn justify-self-center" onClick={() => setShown((n) => n + PAGE)}>{c.more} ({list.length - shown})</button>}
-      {panel && <JobPanel job={panel} c={c} d={d} match={m[panel.id]} onClose={() => setPanel(null)} onScore={() => scoreOne(panel.id)} scoring={!!one[panel.id]} />}
+      {panel && <JobPanel job={panel} c={c} d={d} lang={lang} elig={eligOf[panel.id]} match={m[panel.id]} onClose={() => setPanel(null)} onScore={() => scoreOne(panel.id)} scoring={!!one[panel.id]} onSummary={(t) => setSums((x) => ({ ...x, [panel.id]: t }))} />}
     </div>
   );
 }
 
-function JobPanel({ job, c, d, match, onClose, onScore, scoring }: { job: JobT; c: (typeof C)["vi"]; d: Record<string, string>; match?: MatchT; onClose: () => void; onScore: () => void; scoring: boolean }) {
+function JobPanel({ job, c, d, lang, elig, match, onClose, onScore, scoring, onSummary }: { job: JobT; c: (typeof C)["vi"]; d: Record<string, string>; lang: Lang; elig: Elig; match?: MatchT; onClose: () => void; onScore: () => void; scoring: boolean; onSummary: (t: string) => void }) {
   const [desc, setDesc] = useState<string | null | undefined>(undefined);
+  const [sum, setSum] = useState<string | null>(null);
   useEffect(() => {
     setDesc(undefined);
-    fetch(`/api/jobs/detail?id=${encodeURIComponent(job.id)}`).then((r) => r.json()).then((j) => setDesc(j.description ?? null)).catch(() => setDesc(null));
+    setSum(null);
+    fetch(`/api/jobs/detail?id=${encodeURIComponent(job.id)}`).then((r) => r.json()).then((j) => { setDesc(j.description ?? null); if (j.summary) { setSum(j.summary); onSummary(j.summary); } }).catch(() => setDesc(null));
   }, [job.id]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const has = !!match && match.score >= 0;
@@ -299,6 +316,8 @@ function JobPanel({ job, c, d, match, onClose, onScore, scoring }: { job: JobT; 
               {!!match!.gaps?.length && <ul className="grid gap-1 text-warn">{match!.gaps.map((r, i) => <li key={i} className="flex gap-2"><span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />{r}</li>)}</ul>}
             </div>
           )}
+          <p className="mb-3"><span className={`tag ${ELIG_TONE[elig]}`}>{ELIG_LABEL[lang][elig]}</span></p>
+          {sum && <div className="mb-4 rounded-lg border border-brand/20 bg-brand-wash p-3 text-sm"><p className="caption mb-1 text-brand-deep">✦ {c.aiSum}</p><p>{sum}</p></div>}
           {desc === undefined ? <p className="text-sm text-ink-mute">{c.loadingDesc}</p>
             : desc ? <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{desc}</div>
             : <p className="text-sm text-ink-mute">{c.noDesc}</p>}
@@ -346,7 +365,7 @@ function PrefsPanel({ c, d, initial, onSaved }: { c: (typeof C)["vi"]; d: Record
       </fieldset>
       <fieldset className="grid content-start gap-2">
         <legend className="caption mb-1">{c.markets}</legend>
-        {(["CA", "VN", "APAC", "REMOTE"] as const).map((m) => (
+        {(["CA", "US", "EU", "VN", "APAC", "REMOTE"] as const).map((m) => (
           <label key={m} className={box}><input type="checkbox" className="h-4 w-4 accent-[#2B4DD8]" checked={p.markets.includes(m)} onChange={() => toggle("markets", m)} />{c.mk[m]}</label>
         ))}
       </fieldset>

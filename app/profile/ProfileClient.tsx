@@ -36,7 +36,10 @@ const G = {
 /** Read the agent's NDJSON stream, calling onText for each piece of the reply. */
 async function streamAgent(message: string, lang: Lang, onText: (t: string) => void, onStatus: (s: string) => void) {
   const r = await fetch("/api/agent", { method: "POST", body: JSON.stringify({ message, lang }) });
-  if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || String(r.status)); }
+  if (!r.ok || !r.body) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error === "limit" ? (lang === "vi" ? "đã hết lượt chat miễn phí của tháng này" : "monthly free chat limit reached") : j.error || String(r.status));
+  }
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
@@ -61,7 +64,7 @@ async function streamAgent(message: string, lang: Lang, onText: (t: string) => v
 }
 
 export default function ProfileClient(props: {
-  lang: Lang; d: Record<string, string>; initialCv: CVT; initialPct: number; initialMessages: Msg[]; handle: string; isPublic: boolean;
+  lang: Lang; d: Record<string, string>; initialCv: CVT; initialPct: number; initialMessages: Msg[]; handle: string; isPublic: boolean; openWizard?: boolean;
 }) {
   const { lang, d } = props;
   const g = G[lang];
@@ -74,7 +77,7 @@ export default function ProfileClient(props: {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"chat" | "cv">("chat");
   const [guide, setGuide] = useState(props.initialPct < 70);
-  const [wizard, setWizard] = useState(false);
+  const [wizard, setWizard] = useState(!!props.openWizard);
   const [upBusy, setUpBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);

@@ -104,8 +104,28 @@ create table if not exists public.practice_attempts (
   created_at timestamptz not null default now()
 );
 
+-- AI summaries of job descriptions, shared by all users (one per job and language)
+create table if not exists public.job_summaries (
+  job_id text not null references public.jobs(id) on delete cascade,
+  lang text not null,
+  summary text not null,
+  created_at timestamptz not null default now(),
+  primary key (job_id, lang)
+);
+
+-- Daily usage counters for AI features (free plan limits)
+create table if not exists public.usage_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists usage_events_user_kind on public.usage_events (user_id, kind, created_at desc);
+
 -- Row level security
 alter table public.profiles enable row level security;
+alter table public.job_summaries enable row level security;
+alter table public.usage_events enable row level security;
 alter table public.chat_messages enable row level security;
 alter table public.jobs enable row level security;
 alter table public.job_matches enable row level security;
@@ -123,6 +143,8 @@ drop policy if exists "own applications" on public.applications;
 drop policy if exists "own inbox" on public.inbox_messages;
 drop policy if exists "own interview sets" on public.interview_sets;
 drop policy if exists "own attempts" on public.practice_attempts;
+drop policy if exists "summaries readable" on public.job_summaries;
+drop policy if exists "own usage" on public.usage_events;
 
 create policy "own profile" on public.profiles for all to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 create policy "public portfolios" on public.profiles for select to anon, authenticated using (portfolio_public = true);
@@ -133,6 +155,8 @@ create policy "own applications" on public.applications for all to authenticated
 create policy "own inbox" on public.inbox_messages for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own interview sets" on public.interview_sets for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own attempts" on public.practice_attempts for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "summaries readable" on public.job_summaries for select to authenticated using (true);
+create policy "own usage" on public.usage_events for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- Table permissions. New Supabase projects no longer grant these automatically,
 -- which caused "permission denied for table profiles" and an empty job list.

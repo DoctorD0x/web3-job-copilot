@@ -8,9 +8,11 @@ export default function Nav({ lang, signedIn }: { lang: Lang; signedIn: boolean 
     ["/dashboard", t(lang, "navDashboard")],
     ["/profile", t(lang, "navProfile")],
     ["/jobs", t(lang, "navJobs")],
+    ["/companies", lang === "vi" ? "Công ty" : "Companies"],
     ["/apply", t(lang, "navApply")],
     ["/inbox", t(lang, "navInbox")],
     ["/interview", t(lang, "navInterview")],
+    ["/settings", lang === "vi" ? "Cài đặt" : "Settings"],
   ];
   const logo = (
     <Link href={signedIn ? "/dashboard" : "/"} className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight">

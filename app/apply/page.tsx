@@ -5,7 +5,7 @@ import ApplyStart from "./ApplyStart";
 
 export const dynamic = "force-dynamic";
 
-const STATUS = { vi: { draft: "Nháp", applied: "Đã nộp", interview: "Phỏng vấn", offer: "Có offer", rejected: "Trượt" }, en: { draft: "Draft", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" } };
+const STATUS = { vi: { generating: "AI đang viết...", failed: "Lỗi, thử lại", draft: "Nháp", applied: "Đã nộp", interview: "Phỏng vấn", offer: "Có offer", rejected: "Trượt" }, en: { generating: "AI writing...", failed: "Failed, retry", draft: "Draft", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" } };
 
 export default async function ApplyPage({ searchParams }: { searchParams: { job?: string } }) {
   const { supabase, user } = await requireUser();

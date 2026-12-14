@@ -4,6 +4,8 @@ import { WORK_AUTH_TEXT, type PrefsT } from "@/lib/prefs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { moledaoDescription } from "@/lib/sources/boards";
 import { roleProfile, titleFit } from "@/lib/relevance";
+import { eligibility, openTo } from "@/lib/eligibility";
+import { saveSummaries } from "@/lib/summaries";
 
 type Job = { id: string; company: string; title: string; location: string | null; remote: boolean | null; description: string | null; salary: string | null; category: string; country: string | null };
 
@@ -17,19 +19,12 @@ export function roleWords(cv: CVT, prefs: PrefsT): string[] {
 
 export function passesFilter(j: Job, prefs: PrefsT, words: string[]): boolean {
   if (!prefs.tracks.includes(j.category as "web3")) return false;
-  const loc = j.location || "";
-  const market =
-    (prefs.markets.includes("CA") && j.country === "CA") ||
-    (prefs.markets.includes("VN") && j.country === "VN") ||
-    (prefs.markets.includes("APAC") && (["VN", "HK", "SG"].includes(j.country || "") || APAC.test(loc))) ||
-    (prefs.markets.includes("REMOTE") && !!j.remote);
-  if (!market) return false;
+  if (!openTo(eligibility(j), prefs.markets)) return false;
   const t = j.title.toLowerCase();
-  if (/\b(engineer|developer|scientist|counsel|accountant|auditor|designer)\b/.test(t) && !/growth|marketing|community/.test(t)) return false;
   return words.some((w) => (w.length <= 3 ? new RegExp(`\\b${w}\\b`, "i").test(t) : t.includes(w)));
 }
 
-type Scored = { job_id: string; score: number; verdict: string; reasons: string[]; gaps: string[] };
+type Scored = { job_id: string; score: number; verdict: string; reasons: string[]; gaps: string[]; summary?: string };
 
 export async function scoreJobs(cv: CVT, prefs: PrefsT, jobs: Job[], lang: "vi" | "en"): Promise<Scored[]> {
   const batches: Job[][] = [];
@@ -39,7 +34,7 @@ export async function scoreJobs(cv: CVT, prefs: PrefsT, jobs: Job[], lang: "vi" 
     const list = batch.map((j) => `### job_id: ${j.id}\n${j.title} at ${j.company} | ${j.location || "?"}${j.remote ? " | remote" : ""} | ${j.category}${j.salary ? " | " + j.salary : ""}\n${(j.description || "(no description; judge from title, company and location)").slice(0, 1800)}`).join("\n\n");
     const r = await structured<{ results: Scored[] }>({
       model: FAST_MODEL,
-      maxTokens: 3500,
+      maxTokens: 5000,
       name: "fit_scores",
       system: `You are a strict recruiter scoring how well a candidate fits each job. Score 0 to 100:
 90+: meets every must-have with proof. 75 to 89: strong, one small gap. 50 to 74: plausible, real gaps. 30 to 49: stretch. Below 30: wrong field, level or location.
@@ -48,7 +43,8 @@ Hard rules:
 - Language requirements matter (e.g. native Chinese, French for Quebec roles). Cap at 40 if the candidate lacks a required language.
 - Seniority mismatch of more than one level: cap at 50.
 - Traditional (non-crypto) roles: judge transferable skills fairly (community, partnerships, campaigns, KOL or influencer work, growth numbers).
-Reasons and gaps: max 3 each, short, concrete, each tied to a JD need. Write them in ${langName(lang)}. verdict: one short line in ${langName(lang)}.`,
+Reasons and gaps: max 3 each, short, concrete, each tied to a JD need. Write them in ${langName(lang)}. verdict: one short line in ${langName(lang)}.
+summary: the job itself in ${langName(lang)}, at most 3 short sentences (what they will do, must-haves incl. location or work rights, who it suits). Never invent facts.`,
       prompt: `CANDIDATE\n${cvToText(cv)}\nWork authorization: ${WORK_AUTH_TEXT[prefs.workAuthCA]}\n\nJOBS\n${list}`,
       schema: {
         type: "object",
@@ -59,9 +55,9 @@ Reasons and gaps: max 3 each, short, concrete, each tied to a JD need. Write the
               type: "object",
               properties: {
                 job_id: { type: "string" }, score: { type: "integer", minimum: 0, maximum: 100 }, verdict: { type: "string" },
-                reasons: { type: "array", items: { type: "string" } }, gaps: { type: "array", items: { type: "string" } },
+                reasons: { type: "array", items: { type: "string" } }, gaps: { type: "array", items: { type: "string" } }, summary: { type: "string" },
               },
-              required: ["job_id", "score", "verdict", "reasons", "gaps"],
+              required: ["job_id", "score", "verdict", "reasons", "gaps", "summary"],
             },
           },
         },
@@ -71,15 +67,13 @@ Reasons and gaps: max 3 each, short, concrete, each tied to a JD need. Write the
     const ids = new Set(batch.map((b) => b.id));
     return (r.results || []).filter((x) => ids.has(x.job_id));
   }));
-  return parts.flat();
+  const all = parts.flat();
+  await saveSummaries(all.map((x) => ({ job_id: x.job_id, summary: x.summary || "" })), lang);
+  return all;
 }
 
 function inMarket(j: Pick<Job, "location" | "country" | "remote">, prefs: PrefsT) {
-  const loc = j.location || "";
-  return (prefs.markets.includes("CA") && j.country === "CA") ||
-    (prefs.markets.includes("VN") && j.country === "VN") ||
-    (prefs.markets.includes("APAC") && (["VN", "HK", "SG"].includes(j.country || "") || APAC.test(loc))) ||
-    (prefs.markets.includes("REMOTE") && !!j.remote);
+  return openTo(eligibility(j), prefs.markets);
 }
 
 /** Fill in missing Moledao descriptions so the AI scores from the real JD, not just the title. */

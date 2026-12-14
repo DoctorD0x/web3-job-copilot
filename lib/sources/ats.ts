@@ -35,3 +35,47 @@ export async function ashby(org: string, company: string, category: Track): Prom
       posted_at: x.publishedAt || null, category, country: countryOf(loc) };
   });
 }
+
+// Workable public widget API (no description in the list; the job page is read on demand).
+type WK = { results?: { shortcode: string; title: string; remote?: boolean; published?: string; location?: { city?: string; region?: string; country?: string } }[] };
+export async function workable(slug: string, company: string, category: Track): Promise<JobRow[]> {
+  const j = await getJSON<WK>(`https://apply.workable.com/api/v3/accounts/${slug}/jobs`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "", location: [], department: [], worktype: [], remote: [] }),
+  });
+  return (j.results || []).map((x) => {
+    const loc = [x.location?.city, x.location?.region, x.location?.country].filter(Boolean).join(", ") || null;
+    return { id: `wk:${slug}:${x.shortcode}`, source: "workable", company, title: x.title, location: x.remote ? `Remote${loc ? `, ${loc}` : ""}` : loc, remote: !!x.remote || isRemote(loc),
+      url: `https://apply.workable.com/${slug}/j/${x.shortcode}/`, description: null, salary: null, posted_at: x.published || null, category, country: countryOf(loc) };
+  });
+}
+
+type BZ = { id: string; name: string; url: string; published_date?: string; location?: { name?: string; is_remote?: boolean; country?: { name?: string } }; salary?: string }[];
+export async function breezy(slug: string, company: string, category: Track): Promise<JobRow[]> {
+  const j = await getJSON<BZ>(`https://${slug}.breezy.hr/json`);
+  return j.map((x) => {
+    const loc = x.location?.name || x.location?.country?.name || null;
+    return { id: `bz:${slug}:${x.id}`, source: "breezy", company, title: x.name, location: x.location?.is_remote ? `Remote${loc ? `, ${loc}` : ""}` : loc, remote: !!x.location?.is_remote || isRemote(loc),
+      url: x.url, description: null, salary: x.salary || null, posted_at: x.published_date || null, category, country: countryOf(loc) };
+  });
+}
+
+type SR = { content?: { id: string; name: string; releasedDate?: string; location?: { city?: string; country?: string; remote?: boolean; fullLocation?: string } }[] };
+export async function smartrecruiters(id: string, company: string, category: Track): Promise<JobRow[]> {
+  const j = await getJSON<SR>(`https://api.smartrecruiters.com/v1/companies/${id}/postings?limit=100`);
+  return (j.content || []).map((x) => {
+    const loc = x.location?.fullLocation || [x.location?.city, x.location?.country].filter(Boolean).join(", ") || null;
+    return { id: `sr:${id}:${x.id}`, source: "smartrecruiters", company, title: x.name, location: x.location?.remote ? `Remote, ${loc || ""}`.replace(/, $/, "") : loc,
+      remote: !!x.location?.remote || isRemote(loc), url: `https://jobs.smartrecruiters.com/${id}/${x.id}`, description: null, salary: null,
+      posted_at: x.releasedDate || null, category, country: countryOf(loc) };
+  });
+}
+
+type RC = { offers?: { id: number; title: string; location?: string; remote?: boolean; careers_url: string; description?: string; requirements?: string; published_at?: string; country?: string; city?: string }[] };
+export async function recruitee(slug: string, company: string, category: Track): Promise<JobRow[]> {
+  const j = await getJSON<RC>(`https://${slug}.recruitee.com/api/offers/`);
+  return (j.offers || []).map((x) => {
+    const loc = x.location || [x.city, x.country].filter(Boolean).join(", ") || null;
+    return { id: `rc:${slug}:${x.id}`, source: "recruitee", company, title: x.title, location: loc, remote: !!x.remote || isRemote(loc), url: x.careers_url,
+      description: htmlToText(`${x.description || ""}\n${x.requirements || ""}`), salary: null, posted_at: x.published_at || null, category, country: countryOf(loc) };
+  });
+}

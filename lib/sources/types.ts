@@ -8,6 +8,8 @@ const CA = /\b(canada|canadian|toronto|vancouver|montr[eé]al|calgary|ottawa|edm
 const VN = /\b(vietnam|viet nam|ho chi minh|hanoi|ha noi|da nang)\b/i;
 const HK = /\b(hong kong)\b/i;
 const SG = /\bsingapore\b/i;
+const USA = /\b(united states|usa|new york|san francisco|seattle|austin|boston|chicago|los angeles|denver|atlanta|miami)\b|,\s*(ny|tx|wa|ma|il|fl|co|ga|nj|pa)\b/i;
+const EUR = /\b(london|united kingdom|uk|berlin|munich|germany|paris|france|madrid|barcelona|spain|amsterdam|netherlands|warsaw|poland|dublin|ireland|lisbon|portugal|stockholm|sweden|zurich|switzerland|europe)\b/i;
 
 export function countryOf(loc: string | null | undefined): string | null {
   if (!loc) return null;
@@ -15,6 +17,8 @@ export function countryOf(loc: string | null | undefined): string | null {
   if (VN.test(loc)) return "VN";
   if (HK.test(loc)) return "HK";
   if (SG.test(loc)) return "SG";
+  if (USA.test(loc)) return "US";
+  if (EUR.test(loc)) return "EU";
   return null;
 }
 export const isRemote = (s: string | null | undefined) => !!s && /remote|anywhere|worldwide|global/i.test(s);
