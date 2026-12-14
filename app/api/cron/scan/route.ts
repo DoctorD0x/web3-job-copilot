@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     if (Date.now() - started > 220_000) break;
     const cv = parseCV(u.cv);
     if (completeness(cv) < 50) continue;
-    try { scored += await scoreForUser(db, u.id, cv, parsePrefs(u.preferences), u.lang === "en" ? "en" : "vi", 16); } catch (e) { console.error("score", u.id, e); }
+    try { scored += (await scoreForUser(db, u.id, cv, parsePrefs(u.preferences), u.lang === "en" ? "en" : "vi", 16)).length; } catch (e) { console.error("score", u.id, e); }
   }
   const summary = { jobs, scored, ms: Date.now() - started, failed: report.filter((r) => !r.ok), sources: report };
   console.log("SCAN REPORT", JSON.stringify(summary));

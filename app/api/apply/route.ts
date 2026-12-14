@@ -6,12 +6,15 @@ import { parseCV, completeness } from "@/lib/cv";
 import { parsePrefs } from "@/lib/prefs";
 import { tailor } from "@/lib/generate";
 import { moledaoDescription } from "@/lib/sources/boards";
+import { jdFromLink } from "@/lib/jd-fetch";
+import { structured, FAST_MODEL } from "@/lib/ai";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const Body = z.union([
   z.object({ job_id: z.string() }),
-  z.object({ company: z.string().min(1), title: z.string().min(1), jd: z.string().min(80) }),
+  z.object({ link: z.string().url(), company: z.string().optional(), title: z.string().optional() }),
+  z.object({ company: z.string().optional(), title: z.string().optional(), jd: z.string().min(80) }),
 ]);
 
 export const POST = route(async (req: Request) => {
@@ -27,8 +30,30 @@ export const POST = route(async (req: Request) => {
     if (!j) return NextResponse.json({ error: "job_not_found" }, { status: 404 });
     let desc = j.description as string | null;
     if (!desc && j.id.startsWith("mole:")) { desc = await moledaoDescription(j.id.slice(5)).catch(() => null); }
+    // No description stored: read the job page itself.
+    if (!desc && j.url) { desc = await jdFromLink(j.url).then((x) => x.jd).catch(() => null); }
     job = { job_id: j.id, company: j.company, title: j.title, jd: `${j.title}\nLocation: ${j.location || "?"}${j.salary ? `\nSalary: ${j.salary}` : ""}\nURL: ${j.url}\n\n${desc || "(No description available. Work from the title and company.)"}` };
-  } else job = { ...body, job_id: null };
+  } else if ("link" in body) {
+    try {
+      const x = await jdFromLink(body.link);
+      job = { job_id: null, company: body.company?.trim() || x.company, title: body.title?.trim() || x.title, jd: x.jd };
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      return NextResponse.json({ error: m.startsWith("bad_link") ? "bad_link" : "link_unreadable", detail: m }, { status: 422 });
+    }
+  } else {
+    let { company, title } = body;
+    if (!company?.trim() || !title?.trim()) {
+      const x = await structured<{ company: string; title: string }>({
+        model: FAST_MODEL, maxTokens: 200, name: "job_names",
+        system: "Return the hiring company and the job title from this job description. Use \"Unknown\" if missing.",
+        prompt: body.jd.slice(0, 6000),
+        schema: { type: "object", properties: { company: { type: "string" }, title: { type: "string" } }, required: ["company", "title"] },
+      }).catch(() => ({ company: "Unknown", title: "Job" }));
+      company = company?.trim() || x.company; title = title?.trim() || x.title;
+    }
+    job = { job_id: null, company: company!, title: title!, jd: body.jd };
+  }
 
   const out = await tailor(cv, parsePrefs(p?.preferences), job, p?.lang === "en" ? "en" : "vi");
   const { data: row, error } = await supabase.from("applications").insert({

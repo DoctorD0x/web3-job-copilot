@@ -19,6 +19,6 @@ export const POST = route(async (req: Request) => {
     const results = await scoreSpecific(supabase, user.id, cv, prefs, lang, body.job_ids.map(String));
     return NextResponse.json({ scored: results.length, results });
   }
-  const n = await scoreForUser(supabase, user.id, cv, prefs, lang, 16);
-  return NextResponse.json({ scored: n });
+  const results = await scoreForUser(supabase, user.id, cv, prefs, lang, 16);
+  return NextResponse.json({ scored: results.length, results });
 });

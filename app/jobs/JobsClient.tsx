@@ -5,6 +5,7 @@ import Link from "next/link";
 import FitMeter from "@/components/FitMeter";
 import type { Lang } from "@/lib/i18n";
 import type { PrefsT } from "@/lib/prefs";
+import { titleFit, type RoleProfile } from "@/lib/relevance";
 
 export type JobT = { id: string; company: string; title: string; location: string | null; remote: boolean | null; url: string; salary: string | null; source: string; category: string; country: string | null; posted_at: string | null; scraped_at: string };
 export type MatchT = { job_id: string; score: number; verdict: string | null; reasons: string[] | null; gaps: string[] | null; status: string };
@@ -13,13 +14,13 @@ const C = {
   vi: {
     title: "Việc làm", all: "Tất cả", web3: "Web3", traditional: "Truyền thống", scoredTab: "Đã chấm điểm", saved: "Đã lưu", applied: "Đã nộp", hidden: "Đã ẩn",
     save: "Lưu", unsave: "Bỏ lưu", markApplied: "Đã nộp", unhide: "Hiện lại", hide: "Ẩn", why: "Vì sao", score1: "Chấm điểm AI", scoring1: "Đang chấm...",
-    search: "Tìm theo vị trí hoặc công ty", region: "Khu vực", anyRegion: "Mọi khu vực", sort: "Sắp xếp", newest: "Mới nhất", best: "Điểm cao nhất",
+    search: "Tìm theo vị trí hoặc công ty", region: "Khu vực", anyRegion: "Mọi khu vực", sort: "Sắp xếp", fit: "Hợp với bạn nhất", newest: "Mới nhất", best: "Điểm AI cao nhất", roleMatch: "Đúng vị trí bạn tìm", quick: "Tìm nhanh:", noRoles: "Thêm vị trí muốn ứng tuyển trong CV để web xếp job hợp với bạn lên đầu.", details: "Xem mô tả", close: "Đóng", loadingDesc: "Đang tải mô tả...", noDesc: "Trang này không có mô tả. Bấm Xem job để mở trang gốc.",
     settings: "Bạn đang tìm gì", tracks: "Loại job", markets: "Thị trường", auth: "Quyền làm việc tại Canada", keywords: "Từ khoá vị trí (cách nhau bằng dấu phẩy)",
     mk: { CA: "Canada", VN: "Việt Nam", APAC: "Châu Á Thái Bình Dương", REMOTE: "Remote" },
     au: { citizen_pr: "Công dân hoặc thường trú nhân", open_permit: "Có giấy phép lao động mở", needs_sponsorship: "Cần bảo lãnh hoặc giấy phép", unknown: "Chưa rõ" },
     minScore: "Điểm tối thiểu", count: (n: number, t: number) => `${n.toLocaleString("vi-VN")} / ${t.toLocaleString("vi-VN")} job`,
-    updated: (s: string) => `Cập nhật ${s}`, more: "Xem thêm", scoreBest: "AI chấm 16 job hợp nhất", scoringBest: "Đang chấm điểm...",
-    scored: (n: number) => `Đã chấm thêm ${n} job. Xem tab Đã chấm điểm.`, none: "Không còn job mới khớp với mục Bạn đang tìm gì.",
+    updated: (s: string) => `Cập nhật ${s}`, more: "Xem thêm", scoreBest: "AI chấm 16 job hợp nhất", scoringBest: "Đang chấm 16 job (khoảng 30 giây)...",
+    scored: (n: number) => `Đã chấm ${n} job hợp nhất với vị trí bạn tìm. Đang hiện theo điểm cao nhất.`, none: "Không còn job mới khớp vị trí bạn tìm. Thử thêm từ khoá trong mục Bạn đang tìm gì, hoặc chấm từng job bằng nút Chấm điểm AI.",
     cvFirst: "CV mới hoàn thiện dưới 30%. Vào CV & Portfolio làm CV trước, rồi AI mới chấm điểm được.",
     loading: "Đang tải job mới từ Moledao, trang tuyển dụng các sàn và Remotive. Lần đầu mất khoảng 1 đến 2 phút, bạn cứ xem trang khác rồi quay lại.",
     loadFail: "Chưa tải được job", empty: "Không có job nào khớp bộ lọc.", noneYet: "Chưa có job nào trong hệ thống.",
@@ -28,13 +29,13 @@ const C = {
   en: {
     title: "Jobs", all: "All", web3: "Web3", traditional: "Traditional", scoredTab: "Scored", saved: "Saved", applied: "Applied", hidden: "Hidden",
     save: "Save", unsave: "Unsave", markApplied: "Applied", unhide: "Unhide", hide: "Hide", why: "Why", score1: "AI score", scoring1: "Scoring...",
-    search: "Search role or company", region: "Region", anyRegion: "All regions", sort: "Sort", newest: "Newest", best: "Best score",
+    search: "Search role or company", region: "Region", anyRegion: "All regions", sort: "Sort", fit: "Best fit for you", newest: "Newest", best: "Highest AI score", roleMatch: "Matches your target role", quick: "Quick search:", noRoles: "Add target roles to your CV so the best-fit jobs come first.", details: "Description", close: "Close", loadingDesc: "Loading description...", noDesc: "No description here. Click Open job to see the original page.",
     settings: "What you're looking for", tracks: "Job type", markets: "Markets", auth: "Work authorization in Canada", keywords: "Role keywords (comma separated)",
     mk: { CA: "Canada", VN: "Vietnam", APAC: "Asia Pacific", REMOTE: "Remote" },
     au: { citizen_pr: "Citizen or permanent resident", open_permit: "Open work permit", needs_sponsorship: "Needs sponsorship or a permit", unknown: "Not sure" },
     minScore: "Minimum score", count: (n: number, t: number) => `${n.toLocaleString("en")} / ${t.toLocaleString("en")} jobs`,
-    updated: (s: string) => `Updated ${s}`, more: "Show more", scoreBest: "AI-score the 16 best fits", scoringBest: "Scoring...",
-    scored: (n: number) => `Scored ${n} more jobs. See the Scored tab.`, none: "No new jobs match what you're looking for.",
+    updated: (s: string) => `Updated ${s}`, more: "Show more", scoreBest: "AI-score the 16 best fits", scoringBest: "Scoring 16 jobs (about 30 seconds)...",
+    scored: (n: number) => `Scored the ${n} jobs closest to your target roles. Sorted by score.`, none: "No new jobs match your target roles. Add keywords under What you're looking for, or score single jobs with AI score.",
     cvFirst: "Your CV is under 30% complete. Build it in CV & Portfolio first, then the AI can score jobs.",
     loading: "Loading fresh jobs from Moledao, exchange career pages and Remotive. The first time takes 1 to 2 minutes; feel free to browse and come back.",
     loadFail: "Couldn't load jobs", empty: "No jobs match your filters.", noneYet: "No jobs in the system yet.",
@@ -54,8 +55,8 @@ function inRegion(j: JobT, r: string) {
 const days = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 864e5)) : null);
 const PAGE = 40;
 
-export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, lastScan }: {
-  lang: Lang; d: Record<string, string>; prefs: PrefsT; cvPct: number; jobs: JobT[]; matches: MatchT[]; lastScan: string | null;
+export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, lastScan, profile, chips }: {
+  lang: Lang; d: Record<string, string>; prefs: PrefsT; cvPct: number; jobs: JobT[]; matches: MatchT[]; lastScan: string | null; profile: RoleProfile; chips: string[];
 }) {
   const c = C[lang];
   const router = useRouter();
@@ -65,7 +66,9 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
   const [track, setTrack] = useState<"all" | "web3" | "traditional">("all");
   const [view, setView] = useState<"all" | "scored" | "saved" | "applied" | "hidden">("all");
   const [region, setRegion] = useState("");
-  const [sort, setSort] = useState<"newest" | "best">("newest");
+  const [sort, setSort] = useState<"fit" | "newest" | "best">(profile.phrases.length ? "fit" : "newest");
+  const fitOf = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, titleFit(j.title, profile)])), [jobs, profile]);
+  const [panel, setPanel] = useState<JobT | null>(null);
   const [min, setMin] = useState(0);
   const [shown, setShown] = useState(PAGE);
   const [busy, setBusy] = useState(false);
@@ -110,8 +113,13 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
       return true;
     });
     if (sort === "best") out.sort((a, b) => (m[b.id]?.score ?? -1) - (m[a.id]?.score ?? -1));
+    if (sort === "fit") {
+      // AI score when we have one, title fit otherwise; ties go to the newer post (already in order).
+      const key = (j: JobT) => { const sc = m[j.id]?.score ?? -1; return sc >= 0 ? sc : fitOf[j.id] * 0.8; };
+      out.sort((a, b) => key(b) - key(a));
+    }
     return out;
-  }, [jobs, m, q, track, view, region, sort, min]);
+  }, [jobs, m, q, track, view, region, sort, min, fitOf]);
 
   async function scoreBest() {
     setBusy(true); setNote(null);
@@ -119,8 +127,12 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setNote({ ok: false, text: j.error === "cv_incomplete" ? c.cvFirst : `${d.error} (${j.error || r.status})` });
-    setNote({ ok: true, text: j.scored ? c.scored(j.scored) : c.none });
-    if (j.scored) router.refresh();
+    const res = (j.results || []) as MatchT[];
+    if (res.length) {
+      setM((mm) => { const n = { ...mm }; for (const x of res) n[x.job_id] = { ...x, status: mm[x.job_id]?.status || "new" }; return n; });
+      setView("scored"); setSort("best"); setOpen((o) => ({ ...o, ...Object.fromEntries(res.slice(0, 3).map((x) => [x.job_id, true])) }));
+    }
+    setNote({ ok: true, text: res.length ? c.scored(res.length) : c.none });
   }
   async function scoreOne(id: string) {
     if (cvPct < 30) return setNote({ ok: false, text: c.cvFirst });
@@ -170,9 +182,18 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
             <option value="">{c.anyRegion}</option>
             {(["CA", "VN", "APAC", "REMOTE"] as const).map((k) => <option key={k} value={k}>{c.mk[k]}</option>)}
           </select>
-          <select className="input sm:w-auto" value={sort} onChange={(e) => setSort(e.target.value as "newest" | "best")} aria-label={c.sort}>
-            <option value="newest">{c.newest}</option><option value="best">{c.best}</option>
+          <select className="input sm:w-auto" value={sort} onChange={(e) => setSort(e.target.value as "fit" | "newest" | "best")} aria-label={c.sort}>
+            <option value="fit">{c.fit}</option><option value="newest">{c.newest}</option><option value="best">{c.best}</option>
           </select></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          {chips.length ? <>
+            <span className="text-ink-mute">{c.quick}</span>
+            {chips.map((ch) => (
+              <button key={ch} onClick={() => setQ(q === ch ? "" : ch)} aria-pressed={q === ch}
+                className={`rounded-full border px-2.5 py-0.5 ${q === ch ? "border-brand bg-brand-wash text-brand-deep" : "border-line bg-panel text-ink-soft hover:text-ink"}`}>{ch}</button>
+            ))}
+          </> : <span className="text-ink-mute">{c.noRoles} <Link href="/profile" className="text-brand hover:underline">CV &amp; Portfolio</Link></span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Seg value={view} onChange={setView} items={[["all", c.all], ["scored", c.scoredTab], ["saved", c.saved], ["applied", c.applied], ["hidden", c.hidden]]} />
@@ -200,10 +221,11 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
                 <div className="flex gap-3">
                   <div aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg text-sm font-bold ${j.category === "web3" ? "bg-brand-wash text-brand-deep" : "bg-paper text-ink-soft"}`}>{j.company.slice(0, 2).toUpperCase()}</div>
                   <div className="min-w-0 flex-1">
-                    <a href={j.url} target="_blank" rel="noreferrer" className="block text-[16px] font-semibold leading-snug text-ink hover:text-brand">{j.title}</a>
+                    <button onClick={() => setPanel(j)} className="block text-left text-[16px] font-semibold leading-snug text-ink hover:text-brand">{j.title}</button>
                     <p className="mt-0.5 text-sm text-ink-soft">{j.company}{where ? ` · ${where}` : ""}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                       <span className={`tag ${j.category === "web3" ? "bg-brand-wash text-brand-deep" : ""}`}>{j.category === "web3" ? c.web3 : c.traditional}</span>
+                      {!has && fitOf[j.id] >= 55 && <span className="tag bg-good/10 text-good">{c.roleMatch}</span>}
                       {j.salary && <span className="tag">{j.salary}</span>}
                       <span className="text-ink-mute">{j.source}{age != null ? ` · ${c.ago(age)}` : ""}</span>
                     </div>
@@ -230,6 +252,7 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
                 )}
                 <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
                   <Link href={`/apply?job=${encodeURIComponent(j.id)}`} className="btn-primary py-1.5">{d.writeCv}</Link>
+                  <button className="btn py-1.5" onClick={() => setPanel(j)}>{c.details}</button>
                   <a href={j.url} target="_blank" rel="noreferrer" className="btn py-1.5">{d.openJob}</a>
                   <span className="flex-1" />
                   {st === "saved" ? <button className="text-ink-soft hover:text-ink" onClick={() => setStatus(j.id, "new")}>{c.unsave}</button>
@@ -244,6 +267,48 @@ export default function JobsClient({ lang, d, prefs: p0, cvPct, jobs, matches, l
         </ul>
       )}
       {list.length > shown && <button className="btn justify-self-center" onClick={() => setShown((n) => n + PAGE)}>{c.more} ({list.length - shown})</button>}
+      {panel && <JobPanel job={panel} c={c} d={d} match={m[panel.id]} onClose={() => setPanel(null)} onScore={() => scoreOne(panel.id)} scoring={!!one[panel.id]} />}
+    </div>
+  );
+}
+
+function JobPanel({ job, c, d, match, onClose, onScore, scoring }: { job: JobT; c: (typeof C)["vi"]; d: Record<string, string>; match?: MatchT; onClose: () => void; onScore: () => void; scoring: boolean }) {
+  const [desc, setDesc] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    setDesc(undefined);
+    fetch(`/api/jobs/detail?id=${encodeURIComponent(job.id)}`).then((r) => r.json()).then((j) => setDesc(j.description ?? null)).catch(() => setDesc(null));
+  }, [job.id]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const has = !!match && match.score >= 0;
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-ink/30" onClick={onClose} role="dialog" aria-modal="true" aria-label={job.title}>
+      <aside className="flex h-full w-full max-w-xl flex-col bg-panel shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start gap-3 border-b border-line p-5">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg leading-snug">{job.title}</h2>
+            <p className="mt-0.5 text-sm text-ink-soft">{job.company}{job.location ? ` · ${job.location}` : ""}{job.salary ? ` · ${job.salary}` : ""}</p>
+          </div>
+          <button className="btn px-2.5" onClick={onClose} aria-label={c.close}>✕</button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">
+          {has && (
+            <div className="mb-4 grid gap-2 rounded-lg bg-paper p-3 text-sm">
+              <FitMeter score={match!.score} />
+              {match!.verdict && <p className="font-medium">{match!.verdict}</p>}
+              {!!match!.reasons?.length && <ul className="grid gap-1">{match!.reasons.map((r, i) => <li key={i} className="flex gap-2"><span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-good" />{r}</li>)}</ul>}
+              {!!match!.gaps?.length && <ul className="grid gap-1 text-warn">{match!.gaps.map((r, i) => <li key={i} className="flex gap-2"><span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />{r}</li>)}</ul>}
+            </div>
+          )}
+          {desc === undefined ? <p className="text-sm text-ink-mute">{c.loadingDesc}</p>
+            : desc ? <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{desc}</div>
+            : <p className="text-sm text-ink-mute">{c.noDesc}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-line p-4">
+          <Link href={`/apply?job=${encodeURIComponent(job.id)}`} className="btn-primary">{d.writeCv}</Link>
+          {!has && <button className="btn" onClick={onScore} disabled={scoring}>{scoring ? c.scoring1 : c.score1}</button>}
+          <a href={job.url} target="_blank" rel="noreferrer" className="btn">{d.openJob}</a>
+        </div>
+      </aside>
     </div>
   );
 }
