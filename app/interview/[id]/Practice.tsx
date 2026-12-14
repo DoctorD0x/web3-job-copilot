@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import FitMeter from "@/components/FitMeter";
 import type { Lang } from "@/lib/i18n";
 import type { QSet, Feedback } from "@/lib/interview";
+import { useVoices, goodVoices, speak, langOf, savedVoice, saveVoice } from "@/lib/voice";
 
 const C = {
   vi: { brief: "Tóm tắt buổi phỏng vấn", practice: "Luyện tập", tests: "Họ sẽ kiểm tra", pitch: "Giới thiệu 60 giây", ask: "Câu nên hỏi lại", traps: "Tránh nói",
@@ -59,9 +60,12 @@ export default function Practice({ lang, d, id, company, round, set, best: best0
     sr.start(); setRec(true);
   }
   function stop() { srRef.current?.stop(); srRef.current = null; setRec(false); }
-  function hear() {
-    try { const u = new SpeechSynthesisUtterance(q.q); u.lang = ansLang; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
-  }
+  const voices = useVoices();
+  const qLang = langOf(q.q);
+  const choices = goodVoices(voices, qLang);
+  const [voiceName, setVoiceName] = useState("");
+  useEffect(() => { setVoiceName(savedVoice(qLang) || ""); }, [qLang]);
+  function hear() { speak(q.q, voices, qLang); }
   async function grade() {
     stop(); setBusy(true);
     const r = await fetch("/api/interview/practice", { method: "POST", body: JSON.stringify({ set_id: id, qid: q.id, answer, seconds: secs }) });
@@ -104,7 +108,15 @@ export default function Practice({ lang, d, id, company, round, set, best: best0
             <div className="sheet grid gap-4">
               <div className="flex items-center justify-between gap-3 text-sm text-ink-soft">
                 <span className="num">{i + 1} / {set.questions.length}, {q.category}</span>
-                <button className="hover:text-ink" onClick={hear}>{c.hear}</button>
+                <span className="flex items-center gap-2">
+                  {choices.length > 1 && (
+                    <select className="max-w-[160px] rounded-md border border-line bg-panel px-1.5 py-1 text-xs" aria-label="Voice" value={voiceName || choices[0].name}
+                      onChange={(e) => { setVoiceName(e.target.value); saveVoice(qLang, e.target.value); }}>
+                      {choices.slice(0, 12).map((v) => <option key={v.name} value={v.name}>{v.name.replace(/\s*\(.*\)$/, "")}</option>)}
+                    </select>
+                  )}
+                  <button className="hover:text-ink" onClick={hear}>{c.hear}</button>
+                </span>
               </div>
               <h2 className="text-xl leading-snug md:text-2xl">{q.q}</h2>
               <div className="flex flex-wrap items-center gap-3">
