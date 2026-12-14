@@ -47,12 +47,15 @@ export default function LoginForm({ lang, next, initialMode = "signin" }: { lang
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const sb = supabaseBrowser();
   // Show the Google button only when the provider is switched on in Supabase.
-  const [googleOn, setGoogleOn] = useState(false);
+  // Hidden only when Supabase clearly says Google is off; any doubt keeps the button.
+  const [googleOn, setGoogleOn] = useState(true);
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !key) return;
     fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
-      .then((r) => r.json()).then((j) => setGoogleOn(!!j?.external?.google)).catch(() => {});
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.external && j.external.google === false) setGoogleOn(false); })
+      .catch(() => {});
   }, []);
   const site = typeof window !== "undefined" ? window.location.origin : "";
   const cb = (to: string) => `${site}/auth/callback?next=${encodeURIComponent(to)}`;
