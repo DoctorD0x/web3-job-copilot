@@ -30,6 +30,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main className={signedIn ? "px-4 pb-16 pt-6 md:ml-60 md:px-8" : "mx-auto max-w-6xl px-4 pb-16 pt-6"}>
           <div className={signedIn ? "mx-auto max-w-5xl" : ""}>{children}</div>
         </main>
+        <footer className={`flex gap-4 px-4 pb-8 text-xs text-ink-mute ${signedIn ? "md:ml-60 md:px-8" : "mx-auto max-w-6xl"}`}>
+          <a href="/privacy" className="hover:text-ink">Privacy Policy</a>
+          <a href="/terms" className="hover:text-ink">Terms of Service</a>
+        </footer>
       </body>
     </html>
   );
