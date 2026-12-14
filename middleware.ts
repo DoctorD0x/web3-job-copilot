@@ -20,9 +20,11 @@ export async function middleware(req: NextRequest) {
       },
     }
   );
-  const { data } = await supabase.auth.getUser();
+  // getSession reads the cookie (and refreshes it when expired) without a network
+  // round trip on every click. Pages still verify the user with getUser.
+  const { data } = await supabase.auth.getSession();
   const path = req.nextUrl.pathname;
-  if (!data.user && PROTECTED.some((p) => path.startsWith(p))) {
+  if (!data.session && PROTECTED.some((p) => path.startsWith(p))) {
     const url = req.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", path);

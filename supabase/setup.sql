@@ -134,9 +134,16 @@ create policy "own inbox" on public.inbox_messages for all to authenticated usin
 create policy "own interview sets" on public.interview_sets for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own attempts" on public.practice_attempts for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
-grant usage on schema public to anon, authenticated;
+-- Table permissions. New Supabase projects no longer grant these automatically,
+-- which caused "permission denied for table profiles" and an empty job list.
+grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to authenticated, service_role;
 grant select on public.profiles to anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant all on tables to service_role;
+notify pgrst, 'reload schema';
 
 -- Profile row on sign-up. Never blocks sign-up if something goes wrong.
 create or replace function public.handle_new_user() returns trigger

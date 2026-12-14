@@ -4,11 +4,16 @@ import { JobRow, countryOf, isRemote, htmlToText, getJSON } from "./types";
 type MoleItem = { id: string; name: string; shortCode: string; publicTitleSlug?: string; sourceName?: string; type?: number; publishedAt?: string;
   salaryFrom?: number; salaryTo?: number; symbol?: string; salaryPeriod?: number; showSalary?: number;
   location?: { full?: string; remoteRegion?: string }; belonging?: { name?: string; handle?: string } };
-export async function moledao(keywords: string[], pages = 2): Promise<JobRow[]> {
+export async function moledao(keywords: string[], pages = 2, latestPages = 10): Promise<JobRow[]> {
   const seen = new Map<string, JobRow>();
-  for (const kw of keywords) {
-    for (let p = 1; p <= pages; p++) {
-      const j = await getJSON<{ data: { list: MoleItem[] } }>(`https://api.moledao.io/api/career/list?pageNum=${p}&pageSize=50&name=${encodeURIComponent(kw)}`);
+  // "" = the newest jobs of every kind (like the Moledao board itself), then keyword searches.
+  for (const kw of ["", ...keywords]) {
+    const max = kw ? pages : latestPages;
+    for (let p = 1; p <= max; p++) {
+      const q = kw ? `&name=${encodeURIComponent(kw)}` : "";
+      let j: { data: { list: MoleItem[] } };
+      try { j = await getJSON<{ data: { list: MoleItem[] } }>(`https://api.moledao.io/api/career/list?pageNum=${p}&pageSize=50${q}`); }
+      catch (e) { if (seen.size) break; throw e; }
       const list = j.data?.list || [];
       for (const x of list) {
         const loc = x.location?.full || x.location?.remoteRegion || null;

@@ -39,7 +39,7 @@ export default async function Home() {
           <h1 className="max-w-xl text-4xl font-extrabold leading-[1.08] md:text-[3.4rem]">{c.h}</h1>
           <p className="mt-5 max-w-lg text-lg leading-relaxed text-ink-soft">{c.sub}</p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/login" className="btn-primary px-5 py-3 text-base">{t(lang, "getStarted")}</Link>
+            <Link href="/login?mode=signup" className="btn-primary px-5 py-3 text-base">{t(lang, "getStarted")}</Link>
           </div>
         </div>
         <article className="sheet shadow-[0_1px_0_#E2E5EB,0_18px_40px_-24px_rgba(22,26,35,0.35)]" aria-label="Example match">

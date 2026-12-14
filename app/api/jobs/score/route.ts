@@ -2,16 +2,23 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/supabase/server";
 import { parseCV, completeness } from "@/lib/cv";
 import { parsePrefs } from "@/lib/prefs";
-import { scoreForUser } from "@/lib/match";
+import { scoreForUser, scoreSpecific } from "@/lib/match";
 import { route } from "@/lib/http";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
-export const POST = route(async () => {
+export const POST = route(async (req: Request) => {
   const { supabase, user } = await requireUser();
-  const { data: p } = await supabase.from("profiles").select("cv,preferences,lang").eq("id", user.id).single();
+  const body = await req.json().catch(() => ({}));
+  const { data: p } = await supabase.from("profiles").select("cv,preferences,lang").eq("id", user.id).maybeSingle();
   const cv = parseCV(p?.cv);
   if (completeness(cv) < 30) return NextResponse.json({ error: "cv_incomplete" }, { status: 400 });
-  const n = await scoreForUser(supabase, user.id, cv, parsePrefs(p?.preferences), p?.lang === "en" ? "en" : "vi", 16);
+  const lang = p?.lang === "en" ? "en" : "vi";
+  const prefs = parsePrefs(p?.preferences);
+  if (Array.isArray(body.job_ids) && body.job_ids.length) {
+    const results = await scoreSpecific(supabase, user.id, cv, prefs, lang, body.job_ids.map(String));
+    return NextResponse.json({ scored: results.length, results });
+  }
+  const n = await scoreForUser(supabase, user.id, cv, prefs, lang, 16);
   return NextResponse.json({ scored: n });
 });

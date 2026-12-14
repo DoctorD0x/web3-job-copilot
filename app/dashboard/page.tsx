@@ -34,7 +34,7 @@ export default async function Dashboard() {
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   const [{ data: prof }, { data: matches }, { count: appCount }, { data: upcoming }] = await Promise.all([
     supabase.from("profiles").select("cv,preferences").eq("id", user.id).single(),
-    supabase.from("job_matches").select("job_id,score,status,verdict,created_at,jobs(title,company,location,category)").eq("user_id", user.id).order("score", { ascending: false }).limit(300),
+    supabase.from("job_matches").select("job_id,score,status,verdict,created_at,jobs(title,company,location,category)").eq("user_id", user.id).gte("score", 0).order("score", { ascending: false }).limit(300),
     supabase.from("applications").select("id", { count: "exact", head: true }).eq("user_id", user.id),
     supabase.from("applications").select("id,company,title,interview_at").eq("user_id", user.id).gte("interview_at", new Date().toISOString()).order("interview_at").limit(3),
   ]);

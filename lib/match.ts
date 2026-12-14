@@ -2,6 +2,7 @@ import { structured, FAST_MODEL, langName } from "@/lib/ai";
 import { cvToText, type CVT } from "@/lib/cv";
 import { WORK_AUTH_TEXT, type PrefsT } from "@/lib/prefs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { moledaoDescription } from "@/lib/sources/boards";
 
 type Job = { id: string; company: string; title: string; location: string | null; remote: boolean | null; description: string | null; salary: string | null; category: string; country: string | null };
 
@@ -75,14 +76,31 @@ Reasons and gaps: max 3 each, short, concrete, each tied to a JD need. Write the
 export async function scoreForUser(db: SupabaseClient, userId: string, cv: CVT, prefs: PrefsT, lang: "vi" | "en", limit = 24): Promise<number> {
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
   const { data: jobs } = await db.from("jobs").select("id,company,title,location,remote,description,salary,category,country").eq("active", true).gte("scraped_at", since).order("posted_at", { ascending: false, nullsFirst: false }).limit(1500);
-  const { data: done } = await db.from("job_matches").select("job_id").eq("user_id", userId);
+  const { data: done } = await db.from("job_matches").select("job_id").eq("user_id", userId).gte("score", 0);
   const seen = new Set((done || []).map((d) => d.job_id));
   const words = roleWords(cv, prefs);
   const todo = (jobs || []).filter((j) => !seen.has(j.id) && passesFilter(j as Job, prefs, words)).slice(0, limit) as Job[];
   if (!todo.length) return 0;
   const scored = await scoreJobs(cv, prefs, todo, lang);
   if (scored.length) {
-    await db.from("job_matches").upsert(scored.map((s) => ({ user_id: userId, job_id: s.job_id, score: Math.round(s.score), verdict: s.verdict, reasons: s.reasons.slice(0, 3), gaps: s.gaps.slice(0, 3) })), { onConflict: "user_id,job_id", ignoreDuplicates: true });
+    await db.from("job_matches").upsert(scored.map((s) => ({ user_id: userId, job_id: s.job_id, score: Math.round(s.score), verdict: s.verdict, reasons: s.reasons.slice(0, 3), gaps: s.gaps.slice(0, 3) })), { onConflict: "user_id,job_id" });
   }
   return scored.length;
+}
+
+/** Score the exact jobs a user picked (max 8 per call), whatever the filters say. */
+export async function scoreSpecific(db: SupabaseClient, userId: string, cv: CVT, prefs: PrefsT, lang: "vi" | "en", ids: string[]) {
+  const { data: jobs } = await db.from("jobs").select("id,company,title,location,remote,description,salary,category,country").in("id", ids.slice(0, 8));
+  if (!jobs?.length) return [];
+  // Moledao lists come without descriptions; fetch them so a single score is worth reading.
+  await Promise.all((jobs as Job[]).map(async (j) => {
+    if (j.description || !j.id.startsWith("mole:")) return;
+    try { j.description = await moledaoDescription(j.id.slice(5)); } catch { /* score from the title */ }
+  }));
+  const scored = await scoreJobs(cv, prefs, jobs as Job[], lang);
+  if (scored.length) {
+    const { error } = await db.from("job_matches").upsert(scored.map((s) => ({ user_id: userId, job_id: s.job_id, score: Math.round(s.score), verdict: s.verdict, reasons: s.reasons.slice(0, 3), gaps: s.gaps.slice(0, 3) })), { onConflict: "user_id,job_id" });
+    if (error) throw new Error(`db: ${error.message}`);
+  }
+  return scored;
 }

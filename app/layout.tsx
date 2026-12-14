@@ -12,7 +12,7 @@ import "@fontsource/be-vietnam-pro/latin-700.css";
 import "@fontsource/be-vietnam-pro/latin-800.css";
 import Nav from "@/components/Nav";
 import { getLang } from "@/lib/i18n";
-import { supabaseServer } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/server";
 
 
 export const metadata: Metadata = {
@@ -22,8 +22,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = getLang();
-  const { data } = await supabaseServer().auth.getUser();
-  const signedIn = !!data.user;
+  const signedIn = !!(await currentUser());
   return (
     <html lang={lang}>
       <body>

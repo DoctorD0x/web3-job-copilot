@@ -16,6 +16,8 @@ export function ai(): Anthropic {
 export async function structured<T>(opts: {
   system: string;
   prompt: string;
+  /** Extra content blocks (e.g. a PDF document) placed before the prompt. */
+  blocks?: Anthropic.ContentBlockParam[];
   name: string;
   schema: Record<string, unknown>;
   model?: string;
@@ -29,7 +31,7 @@ export async function structured<T>(opts: {
     tool_choice: { type: "tool", name: opts.name },
     // Forced tool use and extended thinking don't mix; keep these calls plain.
     thinking: { type: "disabled" },
-    messages: [{ role: "user", content: opts.prompt }],
+    messages: [{ role: "user", content: opts.blocks?.length ? [...opts.blocks, { type: "text", text: opts.prompt }] : opts.prompt }],
   });
   const block = res.content.find((b) => b.type === "tool_use");
   if (!block || block.type !== "tool_use") throw new Error("No structured output");
