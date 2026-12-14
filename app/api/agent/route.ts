@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type Anthropic from "@anthropic-ai/sdk";
-import { ai, MODEL, langName } from "@/lib/ai";
+import { ai, withThinkingOff, thinkingParam, MODEL, langName } from "@/lib/ai";
 import { requireUser } from "@/lib/supabase/server";
 import { CV, parseCV, cvToText, completeness } from "@/lib/cv";
 import { deepStrip } from "@/lib/writing";
@@ -57,11 +57,14 @@ export async function POST(req: Request) {
         let reply = "";
         const sys = system(lang, cvToText(cv), completeness(cv));
         for (let i = 0; i < 4; i++) {
-          const st = ai().messages.stream({ model: MODEL, max_tokens: 4000, system: sys, tools, messages, thinking: { type: "disabled" } });
           let sawText = false;
-          st.on("text", (d) => { if (!sawText && reply) { send({ t: "text", v: "\n\n" }); reply += "\n\n"; } sawText = true; reply += d; send({ t: "text", v: d }); });
-          st.on("contentBlock", (b) => { if (b.type === "tool_use") send({ t: "status", v: "saving" }); });
-          const res = await st.finalMessage();
+          // A rejected thinking setting fails before any text streams, so retrying is safe.
+          const res = await withThinkingOff((t) => {
+            const st = ai().messages.stream({ ...thinkingParam(t), model: MODEL, max_tokens: 4000, system: sys, tools, messages });
+            st.on("text", (d) => { if (!sawText && reply) { send({ t: "text", v: "\n\n" }); reply += "\n\n"; } sawText = true; reply += d; send({ t: "text", v: d }); });
+            st.on("contentBlock", (b) => { if (b.type === "tool_use") send({ t: "status", v: "saving" }); });
+            return st.finalMessage();
+          });
           const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
           if (!uses.length) break;
           messages.push({ role: "assistant", content: res.content });
