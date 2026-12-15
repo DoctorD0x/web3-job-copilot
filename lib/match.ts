@@ -6,6 +6,7 @@ import { moledaoDescription } from "@/lib/sources/boards";
 import { roleProfile, titleFit } from "@/lib/relevance";
 import { eligibility, openTo } from "@/lib/eligibility";
 import { saveSummaries } from "@/lib/summaries";
+import { fetchAll } from "@/lib/fetch-all";
 
 type Job = { id: string; company: string; title: string; location: string | null; remote: boolean | null; description: string | null; salary: string | null; category: string; country: string | null };
 
@@ -93,9 +94,9 @@ export type ScoredRow = Scored & { status?: string };
  */
 export async function scoreForUser(db: SupabaseClient, userId: string, cv: CVT, prefs: PrefsT, lang: "vi" | "en", limit = 16): Promise<Scored[]> {
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
-  const [{ data: jobs }, { data: done }] = await Promise.all([
-    db.from("jobs").select("id,company,title,location,remote,category,country,posted_at").eq("active", true).gte("scraped_at", since).order("posted_at", { ascending: false, nullsFirst: false }).limit(3000),
-    db.from("job_matches").select("job_id").eq("user_id", userId).or("score.gte.0,status.eq.hidden"),
+  const [jobs, done] = await Promise.all([
+    fetchAll((a, b) => db.from("jobs").select("id,company,title,location,remote,category,country,posted_at").eq("active", true).gte("scraped_at", since).order("posted_at", { ascending: false, nullsFirst: false }).order("id").range(a, b), 15000),
+    fetchAll((a, b) => db.from("job_matches").select("job_id").eq("user_id", userId).or("score.gte.0,status.eq.hidden").order("job_id").range(a, b), 10000),
   ]);
   const seen = new Set((done || []).map((d) => d.job_id));
   const profile = roleProfile(cv.targetRoles, prefs.keywords, cv.experience.map((e) => e.role));

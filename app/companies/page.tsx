@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/supabase/server";
 import { getLang } from "@/lib/i18n";
 import { eligibility, type Elig } from "@/lib/eligibility";
+import { fetchAll } from "@/lib/fetch-all";
 import Companies, { type Co } from "./Companies";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function CompaniesPage() {
   const { supabase } = await requireUser();
   const lang = getLang();
-  const { data: jobs } = await supabase.from("jobs").select("company,title,location,remote,country,category,url,posted_at").eq("active", true).limit(10000);
+  const jobs = await fetchAll((a, b) => supabase.from("jobs").select("company,title,location,remote,country,category,url,posted_at").eq("active", true).order("id").range(a, b), 15000);
   const map = new Map<string, Co>();
   for (const j of jobs || []) {
     const key = j.company.trim().toLowerCase();

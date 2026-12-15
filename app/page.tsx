@@ -4,6 +4,7 @@ import { getLang } from "@/lib/i18n";
 import { currentUser } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import FitMeter from "@/components/FitMeter";
+import { fetchAll } from "@/lib/fetch-all";
 
 export const dynamic = "force-dynamic";
 
@@ -57,13 +58,13 @@ const copy = {
 async function liveStats() {
   try {
     const db = supabaseAdmin();
-    const [{ count: jobs }, { data: rows }, { count: users }] = await Promise.all([
+    const [{ count: jobs }, rows, { count: users }] = await Promise.all([
       db.from("jobs").select("id", { count: "exact", head: true }).eq("active", true),
-      db.from("jobs").select("company,source").eq("active", true).limit(10000),
+      fetchAll<{ company: string; source: string }>((a, b) => db.from("jobs").select("company,source").eq("active", true).order("id").range(a, b), 20000),
       db.from("profiles").select("id", { count: "exact", head: true }),
     ]);
-    const companies = new Set((rows || []).map((r) => r.company.toLowerCase())).size;
-    const sources = new Set((rows || []).map((r) => r.source.split(":")[0])).size;
+    const companies = new Set(rows.map((r) => r.company.toLowerCase()).filter((c) => c && c !== "unknown")).size;
+    const sources = new Set(rows.map((r) => r.source.replace(/^ats:/, "").split(/[: ]/)[0])).size;
     return { jobs: jobs || 0, companies, sources, users: users || 0 };
   } catch { return null; }
 }

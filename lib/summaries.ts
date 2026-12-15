@@ -6,8 +6,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 export async function getSummaries(db: SupabaseClient, ids: string[], lang: "vi" | "en"): Promise<Record<string, string>> {
   if (!ids.length) return {};
   const out: Record<string, string> = {};
-  for (let i = 0; i < ids.length; i += 500) {
-    const { data, error } = await db.from("job_summaries").select("job_id,summary").eq("lang", lang).in("job_id", ids.slice(i, i + 500));
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await db.from("job_summaries").select("job_id,summary").eq("lang", lang).in("job_id", ids.slice(i, i + 150));
     if (error) return out;
     for (const r of data || []) out[r.job_id] = r.summary;
   }

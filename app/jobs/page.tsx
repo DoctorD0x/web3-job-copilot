@@ -4,6 +4,7 @@ import { parsePrefs } from "@/lib/prefs";
 import { parseCV, completeness } from "@/lib/cv";
 import { roleProfile } from "@/lib/relevance";
 import { getSummaries } from "@/lib/summaries";
+import { fetchAll } from "@/lib/fetch-all";
 import JobsClient, { type JobT, type MatchT } from "./JobsClient";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +12,11 @@ export const dynamic = "force-dynamic";
 export default async function JobsPage({ searchParams }: { searchParams: { q?: string } }) {
   const { supabase, user } = await requireUser();
   const lang = getLang();
-  const [{ data: p }, { data: jobs }, { data: matches }] = await Promise.all([
+  const [{ data: p }, jobs, matches] = await Promise.all([
     supabase.from("profiles").select("preferences,cv").eq("id", user.id).maybeSingle(),
-    supabase.from("jobs").select("id,company,title,location,remote,url,salary,source,category,country,posted_at,scraped_at")
-      .eq("active", true).order("posted_at", { ascending: false, nullsFirst: false }).limit(3000),
-    supabase.from("job_matches").select("job_id,score,verdict,reasons,gaps,status").eq("user_id", user.id),
+    fetchAll((a, b) => supabase.from("jobs").select("id,company,title,location,remote,url,salary,source,category,country,posted_at,scraped_at")
+      .eq("active", true).order("posted_at", { ascending: false, nullsFirst: false }).order("id").range(a, b), 12000),
+    fetchAll((a, b) => supabase.from("job_matches").select("job_id,score,verdict,reasons,gaps,status").eq("user_id", user.id).order("job_id").range(a, b), 5000),
   ]);
   const cv = parseCV(p?.cv);
   const prefs = parsePrefs(p?.preferences);
